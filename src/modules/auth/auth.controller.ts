@@ -1,28 +1,46 @@
-import {Body, Controller, Post, Res, Req} from '@nestjs/common'
+import {Controller, Post, Body, Res, Req, HttpCode, HttpStatus} from '@nestjs/common'
+import {Response, Request} from 'express'
 import {AuthService} from './auth.service'
 import {AuthDto} from './dto/auth.dto'
-import type {Response, Request} from 'express'
 import {Public} from '../../common/decorators/public.decorator'
 
 @Controller('auth')
 export class AuthController {
 	constructor(private authService: AuthService) {}
 
-	@Public()
-	@Post('/register')
-	async registration(@Body() dto: AuthDto, @Res({passthrough: true}) res: Response) {
-		return this.authService.register(dto, res)
+	private setRefreshTokenCookie(res: Response, token: string) {
+		res.cookie('refreshToken', token, {
+			httpOnly: true,
+			secure: process.env.NODE_ENV === 'production',
+			sameSite: 'strict',
+			maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+		})
 	}
 
 	@Public()
-	@Post('/login')
+	@Post('register')
+	async register(@Body() dto: AuthDto, @Res({passthrough: true}) res: Response) {
+		const tokens = await this.authService.register(dto)
+		this.setRefreshTokenCookie(res, tokens.refreshToken)
+		return {accessToken: tokens.accessToken}
+	}
+
+	@Public()
+	@Post('login')
+	@HttpCode(HttpStatus.OK)
 	async login(@Body() dto: AuthDto, @Res({passthrough: true}) res: Response) {
-		return this.authService.login(dto, res)
+		const tokens = await this.authService.login(dto)
+		this.setRefreshTokenCookie(res, tokens.refreshToken)
+		return {accessToken: tokens.accessToken}
 	}
 
 	@Public()
-	@Post('/refresh')
-	refresh(@Req() req: Request, @Res({passthrough: true}) res: Response) {
-		return this.authService.refresh(req, res)
+	@Post('refresh')
+	@HttpCode(HttpStatus.OK)
+	async refresh(@Req() req: Request, @Res({passthrough: true}) res: Response) {
+		const token = req.cookies?.refreshToken
+		const tokens = await this.authService.refresh(token)
+		this.setRefreshTokenCookie(res, tokens.refreshToken)
+		return {accessToken: tokens.accessToken}
 	}
 }

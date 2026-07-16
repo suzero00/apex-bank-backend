@@ -7,32 +7,42 @@ export class UsersService {
 	constructor(private prisma: PrismaService) {}
 
 	async getAll() {
-		try {
-			const users = await this.prisma.user.findMany()
+		const users = await this.prisma.user.findMany({
+			select: {
+				id: true,
+				email: true,
+				role: true,
+				createdAt: true,
+			},
+		})
 
-			const count = await this.prisma.user.count()
+		const count = await this.prisma.user.count()
 
-			return {
-				count,
-				data: users,
-			}
-		} catch (error) {
-			console.error(error)
-			throw new BadRequestException({
-				message: 'Не удалось получить список пользователей',
-				details: error.message || error,
-			})
+		return {
+			count,
+			data: users,
 		}
 	}
 
 	async create(dto: CreateUserDto) {
-		return this.prisma.user.create({data: {...dto}})
+		return this.prisma.user.create({
+			data: {...dto},
+			select: {
+				id: true,
+				email: true,
+				role: true,
+				createdAt: true,
+			},
+		})
 	}
 
 	async delete(id: number) {
 		try {
 			return await this.prisma.user.delete({
 				where: {id},
+				select: {
+					id: true,
+				},
 			})
 		} catch (e) {
 			throw new NotFoundException('Пользователь не найден')

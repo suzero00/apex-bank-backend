@@ -2,9 +2,9 @@ import {IsEmail, IsString, Length} from 'class-validator'
 
 export class AuthDto {
 	@IsEmail()
-	email!: string
+	email: string
 
 	@IsString()
 	@Length(3, 20)
-	password!: string
+	password: string
 }
