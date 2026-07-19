@@ -17,21 +17,29 @@ export class AuthController {
 		})
 	}
 
+	private clearRefreshTokenCookie(res: Response) {
+		res.clearCookie('refreshToken', {
+			httpOnly: true,
+			secure: process.env.NODE_ENV === 'production',
+			sameSite: 'strict',
+		})
+	}
+
 	@Public()
 	@Post('register')
 	async register(@Body() dto: AuthDto, @Res({passthrough: true}) res: Response) {
-		const tokens = await this.authService.register(dto)
+		const {tokens, user} = await this.authService.register(dto)
 		this.setRefreshTokenCookie(res, tokens.refreshToken)
-		return {accessToken: tokens.accessToken}
+		return {accessToken: tokens.accessToken, user}
 	}
 
 	@Public()
 	@Post('login')
 	@HttpCode(HttpStatus.OK)
 	async login(@Body() dto: AuthDto, @Res({passthrough: true}) res: Response) {
-		const tokens = await this.authService.login(dto)
+		const {tokens, user} = await this.authService.login(dto)
 		this.setRefreshTokenCookie(res, tokens.refreshToken)
-		return {accessToken: tokens.accessToken}
+		return {accessToken: tokens.accessToken, user}
 	}
 
 	@Public()
@@ -39,8 +47,27 @@ export class AuthController {
 	@HttpCode(HttpStatus.OK)
 	async refresh(@Req() req: Request, @Res({passthrough: true}) res: Response) {
 		const token = req.cookies?.refreshToken
-		const tokens = await this.authService.refresh(token)
-		this.setRefreshTokenCookie(res, tokens.refreshToken)
-		return {accessToken: tokens.accessToken}
+
+		try {
+			const tokens = await this.authService.refresh(token)
+			this.setRefreshTokenCookie(res, tokens.refreshToken)
+			return {accessToken: tokens.accessToken}
+		} catch (e) {
+			this.clearRefreshTokenCookie(res)
+			throw e
+		}
+	}
+
+	@Post('logout')
+	@HttpCode(HttpStatus.OK)
+	async logout(@Req() req: Request, @Res({passthrough: true}) res: Response) {
+		const userId = (req as any).user?.id
+
+		if (userId) {
+			await this.authService.logout(userId)
+		}
+
+		this.clearRefreshTokenCookie(res)
+		return {message: 'Успешный выход'}
 	}
 }

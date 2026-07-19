@@ -13,6 +13,11 @@ export class AuthService {
 		private jwtService: JwtService,
 	) {}
 
+	private sanitizeUser(user: any) {
+		const {password, refreshToken, ...sanitized} = user
+		return sanitized
+	}
+
 	async register(dto: AuthDto) {
 		const account = await this.prisma.user.findUnique({
 			where: {email: dto.email},
@@ -35,7 +40,12 @@ export class AuthService {
 			},
 		})
 
-		return this.generateTokens(user)
+		const tokens = await this.generateTokens(user)
+
+		return {
+			tokens,
+			user: this.sanitizeUser(user),
+		}
 	}
 
 	async login(dto: AuthDto) {
@@ -56,10 +66,18 @@ export class AuthService {
 			throw new UnauthorizedException('Неверный email или пароль')
 		}
 
-		return this.generateTokens(user)
+		const tokens = await this.generateTokens(user)
+
+		return {
+			tokens,
+			user: this.sanitizeUser(user),
+		}
 	}
 
 	async refresh(refreshToken: string) {
+		if (!refreshToken) {
+			throw new UnauthorizedException('Токен обновления отсутствует')
+		}
 		let userData
 		try {
 			userData = this.jwtService.verify(refreshToken, {
@@ -79,10 +97,21 @@ export class AuthService {
 
 		const tokenMatches = await bcrypt.compare(refreshToken, user.refreshToken)
 		if (!tokenMatches) {
+			await this.prisma.user.update({
+				where: {id: user.id},
+				data: {refreshToken: null},
+			})
 			throw new UnauthorizedException('Токен обновления не совпадает')
 		}
 
 		return this.generateTokens(user)
+	}
+
+	async logout(userId: number) {
+		await this.prisma.user.update({
+			where: {id: userId},
+			data: {refreshToken: null},
+		})
 	}
 
 	async generateTokens(user: any) {
